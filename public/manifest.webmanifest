@@ -1,0 +1,14 @@
+{
+  "name": "Dhanam FI",
+  "short_name": "Dhanam FI",
+  "description": "Field Inspection & Credit Analysis",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0B2545",
+  "background_color": "#0B2545",
+  "icons": [
+    { "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" },
+    { "src": "/icons/icon-512.svg", "sizes": "512x512", "type": "image/svg+xml" }
+  ]
+}

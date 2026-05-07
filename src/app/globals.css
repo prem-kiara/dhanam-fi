@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body {
+    @apply h-full bg-background text-foreground;
+  }
+  body {
+    font-feature-settings: 'cv11', 'ss01', 'ss03';
+  }
+  * { @apply border-border; }
+}
+
+@layer components {
+  .card {
+    @apply bg-white border border-border rounded-lg shadow-card;
+  }
+  .card-pad { @apply p-4 sm:p-5; }
+  .label-sm { @apply text-xs font-medium text-slate-500 uppercase tracking-wide; }
+  .field {
+    @apply h-9 w-full rounded-md border border-border bg-white px-3 text-sm
+           placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-300 focus:border-brand-500;
+  }
+  .field-textarea { @apply min-h-[80px] py-2; }
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md px-3 h-9 text-sm font-medium
+           transition-colors disabled:opacity-50 disabled:cursor-not-allowed select-none;
+  }
+  .btn-primary { @apply bg-brand text-white hover:bg-brand-700; }
+  .btn-secondary { @apply bg-white border border-border text-foreground hover:bg-slate-50; }
+  .btn-danger { @apply bg-danger text-white hover:bg-red-700; }
+  .btn-ghost { @apply text-slate-700 hover:bg-slate-100; }
+  .btn-gold { @apply bg-gold text-white hover:bg-gold-500; }
+  .pill {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border;
+  }
+  .pill-info     { @apply bg-blue-50 text-blue-700 border-blue-200; }
+  .pill-warning  { @apply bg-amber-50 text-amber-800 border-amber-200; }
+  .pill-success  { @apply bg-emerald-50 text-emerald-800 border-emerald-200; }
+  .pill-danger   { @apply bg-red-50 text-red-700 border-red-200; }
+  .pill-neutral  { @apply bg-slate-100 text-slate-700 border-slate-200; }
+  .pill-gold     { @apply bg-amber-50 text-amber-900 border-amber-300; }
+
+  .table-wrap   { @apply overflow-x-auto border border-border rounded-lg bg-white; }
+  .table-base   { @apply w-full text-sm; }
+  .table-base thead th { @apply text-left text-xs uppercase tracking-wide text-slate-500 px-3 py-2 bg-muted; }
+  .table-base tbody td { @apply px-3 py-2 align-top border-t border-border; }
+  .table-base tbody tr:hover { @apply bg-slate-50; }
+}
+
+/* Print: 6-page report */
+@media print {
+  .no-print { display: none !important; }
+  .page-break-before { page-break-before: always; }
+  .report-page {
+    page-break-after: always;
+    min-height: 100vh;
+  }
+}

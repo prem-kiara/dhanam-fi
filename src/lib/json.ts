@@ -1,0 +1,11 @@
+// Helpers for JSON-as-string fields (SQLite-safe).
+export function readJSON<T = unknown>(value: string | null | undefined, fallback: T): T {
+  if (!value) return fallback;
+  try { return JSON.parse(value) as T; }
+  catch { return fallback; }
+}
+
+export function writeJSON(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  return JSON.stringify(value);
+}

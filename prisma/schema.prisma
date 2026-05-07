@@ -1,0 +1,595 @@
+// =============================================================================
+//  Dhanam Investment and Finance Private Limited
+//  Field Inspection (FI) & LAP Credit Analysis Platform
+//  Prisma schema — designed to be SQLite-compatible (MVP) and PostgreSQL-portable.
+//  All JSON-shaped fields are stored as `Json` so the same schema works on both.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+//  AUTH, USERS, ROLES, BRANCHES
+// -----------------------------------------------------------------------------
+
+// Roles are stored as enum-like strings (SQLite has no native enums)
+// Allowed values: SUPER_ADMIN, ADMIN, BRANCH_MANAGER, CREDIT_MANAGER,
+//                 FIELD_OFFICER, OPERATIONS, MANAGEMENT
+model User {
+  id                  String   @id @default(cuid())
+  username            String   @unique
+  email               String   @unique
+  fullName            String
+  phone               String?
+  role                String   // see allowed values above
+  passwordHash        String
+  mustChangePassword  Boolean  @default(true)
+  isActive            Boolean  @default(true)
+  lastLoginAt         DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  createdById         String?
+  createdBy           User?    @relation("UserCreatedBy", fields: [createdById], references: [id])
+  createdUsers        User[]   @relation("UserCreatedBy")
+
+  branches            BranchUser[]
+  fiAssignmentsAsFO   FIAssignment[]      @relation("FIAssignmentFieldOfficer")
+  fiAssignmentsAsCM   FIAssignment[]      @relation("FIAssignmentCreditManager")
+  casesCreated        Case[]              @relation("CaseCreator")
+  approvalActions     ApprovalAction[]
+  notifications       Notification[]
+  auditEvents         AuditLog[]          @relation("AuditActor")
+  passwordResets      PasswordReset[]
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model PasswordReset {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newTempHash  String   // hash of the temp password (just for audit; never stored plain)
+  revealedAt   DateTime @default(now())
+  revealedById String?  // admin who triggered Reset & Reveal
+  reason       String?
+
+  // (no JSON fields)
+
+  @@index([userId])
+}
+
+model Branch {
+  id                String       @id @default(cuid())
+  code              String       @unique  // e.g. "MUM-HO"
+  name              String
+  region            String?
+  state             String?
+  address           String?
+  isActive          Boolean      @default(true)
+  managerId         String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  users             BranchUser[]
+  cases             Case[]
+  productAccess     BranchProduct[]
+
+  @@index([code])
+  @@index([isActive])
+}
+
+model BranchUser {
+  id        String   @id @default(cuid())
+  branchId  String
+  userId    String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isPrimary Boolean  @default(false)
+
+  @@unique([branchId, userId])
+  @@index([userId])
+}
+
+// -----------------------------------------------------------------------------
+//  CUSTOMER TYPES & LOAN PRODUCTS
+// -----------------------------------------------------------------------------
+
+model CustomerType {
+  id            String   @id @default(cuid())
+  code          String   @unique // e.g. "SALARIED", "SELF_EMP", "AGRI", "MSME"
+  name          String
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  cases         Case[]
+  questionnaires QuestionnaireTemplate[]
+}
+
+model LoanProduct {
+  id                String   @id @default(cuid())
+  code              String   @unique // "LAP", "GOLD", "MSME", "BIZ"
+  name              String
+  description       String?
+  isActive          Boolean  @default(true)
+
+  // Policy fields (JSON for flexibility — typed in app via Zod)
+  interestRules     String?  // { minRate, maxRate, baseRate }
+  foirMaxPercent    Float    @default(65)        // Dhanam policy: 65%
+  ltvMaxPercent     Float    @default(70)
+  riskThresholds    String?  // { lowMin, mediumMin, highMin }
+  requiredDocuments String?  // [{ code, name, mandatory: bool }]
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  questionnaires    QuestionnaireTemplate[]
+  cases             Case[]
+  branchAccess      BranchProduct[]
+}
+
+model BranchProduct {
+  id        String      @id @default(cuid())
+  branchId  String
+  productId String
+  enabled   Boolean     @default(true)
+  branch    Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  product   LoanProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, productId])
+}
+
+// -----------------------------------------------------------------------------
+//  DYNAMIC QUESTIONNAIRE BUILDER
+// -----------------------------------------------------------------------------
+
+// A QuestionnaireTemplate is the top-level dynamic FI form.
+// Templates are scoped by (customerType x product x propertyType x ...).
+model QuestionnaireTemplate {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  description     String?
+  version         Int      @default(1)
+  isActive        Boolean  @default(true)
+  customerTypeId  String?
+  productId       String?
+  propertyType    String?  // optional: "RESIDENTIAL", "COMMERCIAL", etc.
+  applicantType   String?  // "APPLICANT", "CO_APPLICANT", "BUSINESS"
+
+  customerType    CustomerType? @relation(fields: [customerTypeId], references: [id])
+  product         LoanProduct?  @relation(fields: [productId], references: [id])
+
+  sections        QuestionnaireSection[]
+  fiAssignments   FIAssignment[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([customerTypeId, productId])
+  @@index([isActive])
+}
+
+model QuestionnaireSection {
+  id          String   @id @default(cuid())
+  templateId  String
+  template    QuestionnaireTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+  description String?
+  orderIndex  Int      @default(0)
+  // Conditional visibility for the entire section (optional)
+  // Shape: { all|any: [{ questionCode, op, value }] }
+  showWhen    String?
+
+  questions   Question[]
+
+  @@index([templateId, orderIndex])
+}
+
+model Question {
+  id          String   @id @default(cuid())
+  sectionId   String
+  section     QuestionnaireSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  code        String   // unique within section
+  text        String
+  helpText    String?
+  fieldType   String   // TEXT|NUMBER|CURRENCY|DATE|TIME|DROPDOWN|MULTISELECT|RADIO|YESNO|FILE|IMAGE|GPS|SIGNATURE|REMARKS|RATING|GRID
+  required    Boolean  @default(false)
+  placeholder String?
+  defaultVal  String?
+
+  // Configuration (JSON) — options for dropdowns, validation, grid columns, etc.
+  config      String?
+
+  // Conditional visibility
+  showWhen    String?  // { all|any: [{ questionCode, op, value }] }
+
+  // Scoring & risk
+  weightage   Float    @default(0)
+  riskImpact  String?  // map answer → score delta or risk flag
+
+  // Mandatory media flags
+  photoRequired    Boolean @default(false)
+  geoRequired      Boolean @default(false)
+  documentRequired Boolean @default(false)
+
+  orderIndex  Int      @default(0)
+
+  responses   FIResponse[]
+
+  @@unique([sectionId, code])
+  @@index([sectionId, orderIndex])
+}
+
+// -----------------------------------------------------------------------------
+//  CASES (LOAN APPLICATIONS)
+// -----------------------------------------------------------------------------
+
+model Case {
+  id                 String   @id @default(cuid())
+  caseNumber         String   @unique
+  status             String   @default("DRAFT")
+  // DRAFT|ASSIGNED|FI_IN_PROGRESS|FI_SUBMITTED|UNDER_CREDIT_REVIEW|APPROVED|REJECTED|CONDITIONAL_APPROVAL|DISBURSED|CLOSED
+
+  branchId           String
+  branch             Branch   @relation(fields: [branchId], references: [id])
+  customerTypeId     String
+  customerType       CustomerType @relation(fields: [customerTypeId], references: [id])
+  productId          String
+  product            LoanProduct @relation(fields: [productId], references: [id])
+
+  applicantName      String
+  applicantPhone     String?
+  applicantEmail     String?
+  applicantPan       String?
+  applicantDob       DateTime?
+  applicantOccupation String?
+
+  coApplicantName    String?
+  coApplicantPhone   String?
+  coApplicantPan     String?
+  coApplicantRelation String?
+
+  loanAmount         Float
+  tenureMonths       Int
+  loanPurpose        String?
+
+  propertyType       String?  // RESIDENTIAL|COMMERCIAL|INDUSTRIAL|VACANT_LAND|MIXED_USE
+  propertyAddress    String?
+  propertyCity       String?
+  propertyState      String?
+  propertyPincode    String?
+
+  // Storage path on SharePoint or local — auto-generated as "{Customer Name - Branch}"
+  documentFolderPath String?
+
+  createdById        String
+  createdBy          User     @relation("CaseCreator", fields: [createdById], references: [id])
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  submittedAt        DateTime?
+  decidedAt          DateTime?
+
+  fiAssignments      FIAssignment[]
+  documents          Document[]
+  riskScore          RiskScore?
+  creditAnalysis     CreditAnalysis?
+  creditReport      CreditReport?
+  approvals          ApprovalAction[]
+  timeline           CaseTimelineEvent[]
+
+  @@index([branchId, status])
+  @@index([customerTypeId])
+  @@index([productId])
+  @@index([status])
+}
+
+model CaseTimelineEvent {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  eventType String   // STATUS_CHANGE|FI_ASSIGNED|FI_SUBMITTED|DOCUMENT_UPLOADED|APPROVAL|...
+  message   String
+  meta      String?
+  actorId   String?  // User id
+  createdAt DateTime @default(now())
+
+  @@index([caseId, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+//  FI ASSIGNMENT, RESPONSES, PHOTOS, GPS
+// -----------------------------------------------------------------------------
+
+model FIAssignment {
+  id             String   @id @default(cuid())
+  caseId         String
+  case           Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  templateId     String
+  template       QuestionnaireTemplate @relation(fields: [templateId], references: [id])
+
+  fieldOfficerId String
+  fieldOfficer   User     @relation("FIAssignmentFieldOfficer", fields: [fieldOfficerId], references: [id])
+  creditManagerId String?
+  creditManager  User?    @relation("FIAssignmentCreditManager", fields: [creditManagerId], references: [id])
+
+  status         String   @default("ASSIGNED")
+  // ASSIGNED|IN_PROGRESS|SUBMITTED|REOPENED|CANCELLED
+  assignedAt     DateTime @default(now())
+  startedAt      DateTime?
+  submittedAt    DateTime?
+  remarks        String?
+
+  responses      FIResponse[]
+  photos         Photo[]
+  gpsPoints      GPSPoint[]
+
+  @@index([caseId])
+  @@index([fieldOfficerId, status])
+}
+
+model FIResponse {
+  id              String   @id @default(cuid())
+  assignmentId    String
+  assignment      FIAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  questionId      String
+  question        Question @relation(fields: [questionId], references: [id])
+  // Stored as string — cast in app based on question.fieldType
+  valueText       String?
+  valueJson       String?  // for multiselect, grid, signatures (data URL), etc.
+  remarks         String?
+  // Linkages
+  photoIds        String?  // array of Photo ids attached to this answer
+  documentIds     String?  // array of Document ids attached
+  gpsId           String?
+  scoreContrib    Float    @default(0) // computed on save
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([assignmentId, questionId])
+  @@index([questionId])
+}
+
+model Photo {
+  id            String   @id @default(cuid())
+  assignmentId  String
+  assignment    FIAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  category      String   // APPLICANT|PROP_FRONT|PROP_INSIDE|BUSINESS|LANDMARK|DOC|COLLATERAL|OTHER
+  // Storage
+  storageProvider String  @default("local")  // "local" or "sharepoint"
+  storagePath   String
+  url           String?
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  // Capture metadata
+  takenAt       DateTime?
+  latitude      Float?
+  longitude     Float?
+  watermarkText String?
+  createdAt     DateTime @default(now())
+
+  @@index([assignmentId, category])
+}
+
+model GPSPoint {
+  id            String   @id @default(cuid())
+  assignmentId  String
+  assignment    FIAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  latitude      Float
+  longitude     Float
+  accuracy      Float?
+  capturedAt    DateTime @default(now())
+  label         String?  // "applicant_address" | "property" | "business"
+  mapsLink      String?  // https://maps.google.com/?q=lat,lng
+
+  @@index([assignmentId])
+}
+
+// -----------------------------------------------------------------------------
+//  DOCUMENTS REPOSITORY
+// -----------------------------------------------------------------------------
+
+model Document {
+  id              String   @id @default(cuid())
+  caseId          String
+  case            Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  category        String   // AADHAAR|PAN|BANK_STATEMENT|PROPERTY|SALARY_SLIP|GST|BUSINESS|FI_PHOTO|OTHER
+  label           String?
+  storageProvider String   @default("local")
+  storagePath     String
+  url             String?
+  fileName        String
+  mimeType        String
+  sizeBytes       Int
+  uploadedById    String?
+  ocrText         String?
+  uploadedAt      DateTime @default(now())
+
+  @@index([caseId, category])
+}
+
+// -----------------------------------------------------------------------------
+//  RISK SCORE
+// -----------------------------------------------------------------------------
+
+model RiskScore {
+  id            String   @id @default(cuid())
+  caseId        String   @unique
+  case          Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  totalScore    Float
+  band          String   // LOW (80-100) | MEDIUM (60-79) | HIGH (<60)
+  breakdown     String  // per-question contributions
+  redFlags      String?  // list of triggered flags
+  computedAt    DateTime @default(now())
+}
+
+// -----------------------------------------------------------------------------
+//  CREDIT ANALYSIS, FOIR, PROPERTY, CREDIT REPORT
+// -----------------------------------------------------------------------------
+
+model CreditAnalysis {
+  id                 String   @id @default(cuid())
+  caseId             String   @unique
+  case               Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  // Income & obligations
+  monthlyIncome      Float?
+  coAppMonthlyIncome Float?
+  combinedIncome     Float?
+  totalEmiObligations Float?
+  proposedEmi        Float?
+  foirCurrent        Float?
+  foirAfter          Float?
+  foirStatus         String?  // PASS|FAIL|DEVIATION
+
+  // Banking observations
+  bankingObservations String?  // array of per-account analysis
+  abbAvg             Float?
+
+  // CRIF observations
+  crifScore          Int?
+  crifBand           String?  // EXCELLENT|GOOD|FAIR|POOR
+  activeLoans        Int?
+  activeNpas         Int?
+  inquiries24mo      Int?
+  newAccounts6mo     Int?
+  bouncesCount       Int?
+  crifObservations   String?
+
+  // Property analysis
+  propertyValuation  Float?
+  occupancyType      String?
+  propertyCondition  String?
+  accessRoad         String?
+  areaClass          String?
+  liquidityRating    String?
+  legalRisk          String?
+
+  // Manual notes
+  manualRemarks      String?
+  deviations         String?  // [{ rule, value, threshold, justification }]
+  recommendation     String?  // SANCTION|REJECT|CONDITIONAL|REFER
+  recommendedAmount  Float?
+  recommendedRate    Float?
+  approvalNotes      String?
+
+  createdById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model CreditReport {
+  id                 String   @id @default(cuid())
+  caseId             String   @unique
+  case               Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  // Provider abstraction
+  provider           String   @default("MANUAL_PASTE")  // MANUAL_PASTE|ANTHROPIC|OPENAI
+  inputPack          String   // the auto-generated prompt + data sent to AI
+  rawOutput          String?  // raw AI response (markdown)
+
+  // Structured 6-page report fields (parsed/edited)
+  page1Summary       String?
+  page2Applicant     String?
+  page3CoApplicant   String?
+  page4CombinedFOIR  String?
+  page5Risk          String?
+  page6Decision      String?
+
+  // Final verdict
+  finalDecision      String?  // SANCTION|REJECT|CONDITIONAL_APPROVAL|REFER
+  finalAmount        Float?
+  finalRate          Float?
+  justification      String?
+
+  generatedById      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+// -----------------------------------------------------------------------------
+//  APPROVAL WORKFLOW
+// -----------------------------------------------------------------------------
+
+model ApprovalAction {
+  id          String   @id @default(cuid())
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  step        String   // BRANCH_MGR|CREDIT_MGR|SENIOR_CREDIT|CEO
+  action      String   // APPROVE|REJECT|CONDITIONAL|RETURN
+  comments    String?
+  conditions  String?  // for CONDITIONAL action
+  actorId     String
+  actor       User     @relation(fields: [actorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([caseId, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+//  AUDIT LOG (immutable — never updated)
+// -----------------------------------------------------------------------------
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actor       User?    @relation("AuditActor", fields: [actorId], references: [id])
+  actorRole   String?
+  ip          String?
+  userAgent   String?
+  action      String   // LOGIN|LOGOUT|USER_CREATE|USER_DISABLE|PWD_RESET_REVEAL|CASE_CREATE|...
+  entity      String?  // "User" | "Case" | "Branch" | ...
+  entityId    String?
+  message     String
+  meta        String?
+  createdAt   DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([entity, entityId])
+}
+
+// -----------------------------------------------------------------------------
+//  NOTIFICATIONS
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   String   @default("IN_APP") // IN_APP|EMAIL|PUSH|WHATSAPP
+  type      String   // CASE_ASSIGNED|FI_SUBMITTED|APPROVAL_REQUIRED|DECISION
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+}
+
+// -----------------------------------------------------------------------------
+//  SETTINGS (key/value, scoped)
+// -----------------------------------------------------------------------------
+
+model Setting {
+  id        String   @id @default(cuid())
+  scope     String   @default("GLOBAL")  // GLOBAL|BRANCH|USER
+  scopeId   String?  // null for GLOBAL
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@unique([scope, scopeId, key])
+}

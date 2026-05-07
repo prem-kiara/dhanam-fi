@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+.env.production
+prisma/dev.db
+prisma/dev.db-journal
+prisma/migrations/dev/
+uploads/
+*.log
+.DS_Store
+.vscode/
+.idea/
+coverage/
