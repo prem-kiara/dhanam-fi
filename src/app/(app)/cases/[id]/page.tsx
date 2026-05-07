@@ -5,7 +5,8 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { CASE_STATUS_LABELS, STATUS_TONE, formatDate, formatDateTime, formatINR } from '@/lib/utils';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { can } from '@/lib/rbac';
+import { can, isAdmin } from '@/lib/rbac';
+import { DocumentUploader } from '@/components/document-uploader';
 
 export default async function CaseDetailPage({ params }: { params: { id: string } }) {
   const session = await requireSession();
@@ -99,18 +100,17 @@ export default async function CaseDetailPage({ params }: { params: { id: string 
 
           <div className="card">
             <div className="card-pad border-b border-border font-semibold">Documents</div>
-            <div className="card-pad text-sm space-y-1">
-              {c.documents.length === 0 && <div className="text-slate-500">No documents yet.</div>}
-              {c.documents.map((d) => (
-                <div key={d.id} className="flex items-center justify-between border-b last:border-b-0 border-border py-2">
-                  <div>
-                    <div className="font-medium">{d.fileName}</div>
-                    <div className="text-xs text-slate-500">{d.category} · {(d.sizeBytes / 1024).toFixed(0)} KB · {formatDateTime(d.uploadedAt)}</div>
-                  </div>
-                  <a href={d.url ?? '#'} className="text-brand text-sm hover:underline" target="_blank" rel="noreferrer">View</a>
-                </div>
-              ))}
-              <div className="text-xs text-slate-500 pt-2">
+            <div className="card-pad">
+              <DocumentUploader
+                caseId={c.id}
+                canDelete={isAdmin(session.user.role)}
+                initialDocs={c.documents.map((d) => ({
+                  id: d.id, fileName: d.fileName, category: d.category,
+                  label: d.label ?? null, sizeBytes: d.sizeBytes, mimeType: d.mimeType,
+                  url: d.url, uploadedAt: d.uploadedAt.toISOString(),
+                }))}
+              />
+              <div className="text-xs text-slate-500 mt-3">
                 Folder: <span className="font-mono">{c.documentFolderPath}</span>
               </div>
             </div>
@@ -144,9 +144,8 @@ export default async function CaseDetailPage({ params }: { params: { id: string 
                 <Link href={`/credit/${c.id}`} className="btn btn-secondary w-full">Start analysis</Link>
               )
             )}
-            {c.creditReport && (
-              <Link href={`/credit/reports/${c.id}`} className="btn btn-primary w-full">View 6-page Report</Link>
-            )}
+            <a href={`/api/cases/${c.id}/fi-pack`} className="btn btn-gold w-full mt-2">Download FI Pack (.docx)</a>
+            <Link href={`/credit/reports/${c.id}`} className="btn btn-secondary w-full">FI Pack &amp; SharePoint flow</Link>
           </div>
 
           <div className="card">

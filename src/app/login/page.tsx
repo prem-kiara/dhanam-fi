@@ -41,23 +41,18 @@ function LoginInner() {
   return (
     <div className="min-h-screen grid lg:grid-cols-2 bg-brand text-white">
       {/* Left brand panel */}
-      <div className="hidden lg:flex flex-col justify-between p-10 bg-brand-900">
+      <div className="hidden lg:flex flex-col justify-between p-10 bg-black">
         <div className="flex items-center gap-3">
-          <span className="inline-block h-10 w-10 rounded-md bg-gold text-brand text-lg font-black grid place-items-center">D</span>
+          <img src="/icons/logo-dhanam.png" alt="Dhanam" width={56} height={56} className="rounded-md" />
           <div>
             <div className="font-semibold leading-tight">Dhanam FI</div>
             <div className="text-xs text-white/60">Field Inspection &amp; LAP Credit Analysis</div>
           </div>
         </div>
-        <div className="space-y-4">
-          <h1 className="text-3xl font-semibold leading-tight">
-            Standardized field inspections.
-            <br />
-            Disciplined credit decisions.
-          </h1>
-          <p className="text-white/70 text-sm max-w-md">
-            Dynamic questionnaires, geo-tagged photos, FOIR-driven analysis and a 6-page LAP credit
-            report — built for Dhanam Investment and Finance Private Limited.
+        <div className="flex flex-col items-center text-center">
+          <img src="/icons/logo-dhanam.png" alt="Dhanam Investment and Finance" width={300} height={300} className="max-w-[300px] w-full h-auto" />
+          <p className="text-white/70 text-sm max-w-md mt-6">
+            Standardized field inspections. Disciplined credit decisions. Built for Dhanam Investment and Finance Private Limited.
           </p>
         </div>
         <p className="text-xs text-white/50">© Dhanam Investment and Finance Private Limited</p>
@@ -67,7 +62,7 @@ function LoginInner() {
       <div className="bg-white text-foreground flex items-center justify-center p-6">
         <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4">
           <div className="lg:hidden flex items-center gap-2 mb-4">
-            <span className="inline-block h-8 w-8 rounded bg-brand text-gold text-sm font-black grid place-items-center">D</span>
+            <img src="/icons/logo-dhanam.png" alt="Dhanam" width={36} height={36} className="rounded" />
             <span className="font-semibold">Dhanam FI</span>
           </div>
           <div>

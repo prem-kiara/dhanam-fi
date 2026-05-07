@@ -13,12 +13,13 @@ type Q = {
 type Section = { id: string; code: string; name: string; description?: string | null; showWhen?: string | null; orderIndex: number; questions: Q[] };
 
 export function FIRunner({
-  assignmentId, sections, initialAnswers, readonly,
+  assignmentId, sections, initialAnswers, readonly, previewOnly = false,
 }: {
   assignmentId: string;
   sections: Section[];
   initialAnswers: Record<string, { valueText?: string | null; valueJson?: string | null }>;
   readonly: boolean;
+  previewOnly?: boolean;
 }) {
   const router = useRouter();
   const [answers, setAnswers] = useState<Record<string, any>>(() => {
@@ -45,6 +46,10 @@ export function FIRunner({
   const setAnswer = (code: string, v: any) => setAnswers((a) => ({ ...a, [code]: v }));
 
   async function save(submit = false) {
+    if (previewOnly) {
+      setStatus(submit ? 'Preview — submit disabled' : 'Preview — save disabled');
+      return;
+    }
     setSaving(true); setStatus(null);
     const payload = {
       submit,
@@ -99,6 +104,7 @@ export function FIRunner({
                 value={answers[q.code]}
                 onChange={(v) => setAnswer(q.code, v)}
                 readonly={readonly}
+                assignmentId={assignmentId}
               />
             ))}
           </div>
@@ -120,7 +126,7 @@ export function FIRunner({
   );
 }
 
-function QuestionRow({ q, value, onChange, readonly }: { q: Q; value: any; onChange: (v: any) => void; readonly: boolean }) {
+function QuestionRow({ q, value, onChange, readonly, assignmentId }: { q: Q; value: any; onChange: (v: any) => void; readonly: boolean; assignmentId: string }) {
   const cfg = safeParse<{ options?: { value: string; label: string }[] }>(q.config, {});
   const opts = cfg.options ?? [];
 
@@ -197,18 +203,14 @@ function QuestionRow({ q, value, onChange, readonly }: { q: Q; value: any; onCha
     case 'IMAGE':
     case 'FILE':
       control = (
-        <input
-          className={common}
-          type="file" accept={q.fieldType === 'IMAGE' ? 'image/*' : '*/*'}
-          capture={q.fieldType === 'IMAGE' ? 'environment' as any : undefined}
-          disabled={readonly}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            const reader = new FileReader();
-            reader.onload = () => onChange({ name: f.name, size: f.size, dataUrl: reader.result, capturedAt: new Date().toISOString() });
-            reader.readAsDataURL(f);
-          }}
+        <ImageOrFileControl
+          assignmentId={assignmentId}
+          questionCode={q.code}
+          accept={q.fieldType === 'IMAGE' ? 'image/*' : '*/*'}
+          captureCamera={q.fieldType === 'IMAGE'}
+          value={value}
+          onChange={onChange}
+          readonly={readonly}
         />
       ); break;
     case 'SIGNATURE':
@@ -261,6 +263,77 @@ function GpsControl({ value, onChange, readonly }: { value: any; onChange: (v: a
           <a className="text-brand hover:underline ml-1" href={v.mapsLink} target="_blank" rel="noreferrer">Open in Maps</a>
         </div>
       )}
+    </div>
+  );
+}
+
+function ImageOrFileControl({
+  assignmentId, questionCode, accept, captureCamera, value, onChange, readonly,
+}: {
+  assignmentId: string;
+  questionCode: string;
+  accept: string;
+  captureCamera: boolean;
+  value: any;
+  onChange: (v: any) => void;
+  readonly: boolean;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  // value can be: string URL, or {url, fileName, sizeBytes}
+  const url = typeof value === 'string' ? value : value?.url;
+  const fileName = typeof value === 'object' ? value?.fileName : null;
+
+  async function handle(file: File) {
+    setErr(null); setUploading(true);
+    try {
+      // Try to attach GPS if available (best-effort, non-blocking)
+      let lat: number | null = null, lng: number | null = null;
+      try {
+        await new Promise<void>((res) => {
+          if (!navigator.geolocation) return res();
+          navigator.geolocation.getCurrentPosition(
+            (p) => { lat = p.coords.latitude; lng = p.coords.longitude; res(); },
+            () => res(),
+            { timeout: 5000, enableHighAccuracy: true },
+          );
+        });
+      } catch {}
+
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('category', captureCamera ? 'PROP_FRONT' : 'DOC');
+      fd.append('questionCode', questionCode);
+      if (lat != null) fd.append('latitude', String(lat));
+      if (lng != null) fd.append('longitude', String(lng));
+
+      const res = await fetch(`/api/fi/${assignmentId}/photos`, { method: 'POST', body: fd });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || 'Upload failed');
+
+      onChange({ url: j.url, fileName: j.fileName, sizeBytes: file.size, capturedAt: new Date().toISOString() });
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <label className={`btn ${readonly ? 'btn-secondary opacity-60 pointer-events-none' : 'btn-primary cursor-pointer'}`}>
+          {uploading ? 'Uploading…' : url ? 'Replace' : (captureCamera ? 'Take photo / Choose' : 'Choose file')}
+          <input type="file" className="hidden" accept={accept}
+            capture={captureCamera ? ('environment' as any) : undefined}
+            disabled={readonly || uploading}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) handle(f); }} />
+        </label>
+        {url && <a href={url} target="_blank" rel="noreferrer" className="text-brand text-sm hover:underline">View</a>}
+      </div>
+      {err && <div className="text-xs text-danger">{err}</div>}
+      {fileName && <div className="text-xs text-slate-500 truncate">{fileName}</div>}
     </div>
   );
 }

@@ -5,8 +5,8 @@
 // SharePoint provider is a stub today — when you set GRAPH_TENANT_ID/CLIENT_ID/SECRET,
 // implement uploadToSharepoint() with @microsoft/microsoft-graph-client.
 
-import { writeFile, mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { writeFile, mkdir, readFile, stat } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 
 export type SaveInput = {
   caseFolder: string;        // "Customer Name - BRANCHCODE"
@@ -55,4 +55,33 @@ async function saveToSharepoint(input: SaveInput): Promise<SaveResult> {
 
 function sanitize(name: string): string {
   return name.replace(/[\/\\:*?"<>|]/g, '_').trim();
+}
+
+/** Absolute root of the local uploads dir, normalised. */
+function localRoot(): string {
+  return resolve(process.env.LOCAL_UPLOAD_DIR || './uploads');
+}
+
+/**
+ * Read a stored file by its `storagePath`. Used by /api/files to serve back to the browser.
+ * Path-traversal guard: refuses to read anything outside the configured uploads dir.
+ */
+export async function readStoredFile(storagePath: string): Promise<{ bytes: Buffer; size: number }> {
+  const root = localRoot();
+  const abs = resolve(storagePath);
+  if (!abs.startsWith(root + sep) && abs !== root) {
+    throw new Error('Refused: path is outside upload root');
+  }
+  const s = await stat(abs);
+  if (!s.isFile()) throw new Error('Not a file');
+  const bytes = await readFile(abs);
+  return { bytes, size: s.size };
+}
+
+/** Build a URL for the case detail page to link to. */
+export function publicUrlFor(storagePath: string): string {
+  // For local provider we serve via our /api/files route with the path as a query param
+  // (kept opaque so the FE doesn't need to know storage internals).
+  const enc = encodeURIComponent(storagePath);
+  return `/api/files?p=${enc}`;
 }

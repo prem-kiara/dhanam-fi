@@ -102,7 +102,10 @@ export default async function CreditAnalysisPage({ params }: { params: { caseId:
         title={`Credit · ${c.applicantName}`}
         description={`${c.caseNumber} · ${c.branch?.code} · ${c.product?.code} · ${formatINR(c.loanAmount)} / ${c.tenureMonths}mo`}
         actions={
-          <Link href={`/credit/reports/${c.id}`} className="btn btn-primary">Generate Report</Link>
+          <div className="flex items-center gap-2">
+            <a href={`/api/cases/${c.id}/fi-pack`} className="btn btn-secondary">Download FI Pack</a>
+            <Link href={`/credit/reports/${c.id}`} className="btn btn-primary">FI Pack &amp; SharePoint</Link>
+          </div>
         }
       />
 

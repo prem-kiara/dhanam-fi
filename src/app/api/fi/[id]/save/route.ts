@@ -6,6 +6,7 @@ import { recordTimeline } from '@/lib/cases';
 import { recomputeRiskScore } from '@/lib/scoring';
 import { computeQuestionScore, type RiskImpact } from '@/lib/questionnaire/types';
 import { readJSON } from '@/lib/json';
+import { notifyMany } from '@/lib/notify';
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getSession();
@@ -60,11 +61,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     // Notify credit managers
     const cms = await prisma.user.findMany({ where: { role: 'CREDIT_MANAGER', isActive: true } });
-    for (const cm of cms) {
-      await prisma.notification.create({
-        data: { userId: cm.id, type: 'FI_SUBMITTED', title: 'FI ready for credit review', body: `${a.case.applicantName} (${a.case.caseNumber})`, link: `/credit/${a.caseId}` },
-      });
-    }
+    await notifyMany(cms.map(c => c.id), {
+      type: 'FI_SUBMITTED',
+      title: 'FI ready for credit review',
+      body: `Field Inspection for case ${a.case.caseNumber} (${a.case.applicantName}) is now complete and ready for your credit analysis.`,
+      link: `/credit/${a.caseId}`,
+    });
   }
 
   return NextResponse.json({ ok: true });

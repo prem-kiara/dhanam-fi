@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex flex-col w-full">
           <div className="h-14 px-4 flex items-center justify-between border-b border-white/10">
             <Link href="/dashboard" className="flex items-center gap-2 font-semibold">
-              <span className="inline-block h-7 w-7 rounded bg-gold text-brand text-xs font-black grid place-items-center">D</span>
+              <img src="/icons/logo-dhanam.png" alt="Dhanam" width={28} height={28} className="rounded" />
               <span>Dhanam FI</span>
             </Link>
             <button className="lg:hidden text-white/80" onClick={() => setOpen(false)} aria-label="Close menu">

@@ -8,13 +8,19 @@ export const metadata: Metadata = {
     'Field Inspection and LAP Credit Analysis platform for Dhanam Investment and Finance Private Limited.',
   manifest: '/manifest.webmanifest',
   applicationName: 'Dhanam FI',
-  icons: { icon: '/icons/favicon.svg' },
+  icons: {
+    icon: [
+      { url: '/icons/logo-dhanam.png', type: 'image/png' },
+      { url: '/icons/favicon.svg', type: 'image/svg+xml' },
+    ],
+    apple: '/icons/logo-dhanam.png',
+  },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#0B2545',
+  themeColor: '#000000',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

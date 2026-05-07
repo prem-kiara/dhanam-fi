@@ -5,6 +5,7 @@ import { writeAudit } from '@/lib/audit';
 import { redirect, notFound } from 'next/navigation';
 import { SubmitButton } from '@/components/submit-button';
 import { recordTimeline } from '@/lib/cases';
+import { notify } from '@/lib/notify';
 
 async function assign(formData: FormData) {
   'use server';
@@ -27,8 +28,12 @@ async function assign(formData: FormData) {
     message: `Assigned FI`,
   });
   // Notify the FO
-  await prisma.notification.create({
-    data: { userId: fieldOfficerId, type: 'CASE_ASSIGNED', title: 'New FI assigned', body: 'You have a new field inspection.', link: `/fi/${a.id}` },
+  const c = await prisma.case.findUnique({ where: { id: caseId } });
+  await notify({
+    userId: fieldOfficerId, type: 'CASE_ASSIGNED',
+    title: 'New FI assigned',
+    body: `Case ${c?.caseNumber} for ${c?.applicantName} has been assigned to you for Field Inspection.`,
+    link: `/fi/${a.id}`,
   });
   redirect(`/cases/${caseId}`);
 }
